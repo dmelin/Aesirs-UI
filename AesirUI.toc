@@ -2,7 +2,7 @@
 ## Title: Aesir UI
 ## Notes: Circular player and target portraits with health and resource arcs.
 ## Author: Aesir
-## Version: 0.1.66
+## Version: 0.1.69
 ## Dependencies: Blizzard_AuraContainer
 ## SavedVariablesPerCharacter: AesirUIPositions
 ## AllowLoadGameType: camelot

@@ -35,6 +35,71 @@ local function OpenPlayerMenu(frame)
     end
 end
 
+local function OpenTargetMenu(frame, ...)
+    if UnitExists("target") and not issecretvalue(UnitGUID("target")) then
+        TargetFrame_OpenMenu(frame, ...)
+    end
+end
+
+local function CreateTargetMarkerMenu(target)
+    target:SetAttribute("*type2", nil)
+    local menu = CreateFrame("Frame", nil, target, "SecureHandlerBaseTemplate,BackdropTemplate")
+    menu:SetFrameStrata("DIALOG")
+    menu:SetSize(250, 76)
+    menu:SetPoint("TOP", target, "BOTTOM", 0, -4)
+    menu:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        edgeSize = 12,
+    })
+    menu:SetBackdropColor(0.10, 0.07, 0.06, 0.98)
+    menu:SetBackdropBorderColor(0.77, 0.53, 0.30)
+    menu:Hide()
+
+    local heading = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    heading:SetPoint("TOP", 0, -8)
+    heading:SetText(RAID_TARGET_ICON or "Raid Target Icon")
+
+    local closeMenu = [[ control:Hide() ]]
+    local allowAndClose = [[ return nil, true ]]
+    for index = 1, 9 do
+        local marker = CreateFrame("Button", nil, menu, "SecureActionButtonTemplate")
+        marker:SetSize(23, 23)
+        marker:SetPoint("TOPLEFT", 10 + (index - 1) * 26, -23)
+        marker:RegisterForClicks("LeftButtonUp")
+        marker:SetAttribute("*type1", "raidtarget")
+        marker:SetAttribute("useOnKeyDown", false)
+        marker:SetAttribute("unit", "target")
+        marker:SetAttribute("marker", index)
+        marker:SetAttribute("action", index == 9 and "clear" or "set")
+        if index < 9 then
+            marker:SetNormalTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. index)
+        else
+            local clear = marker:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            clear:SetPoint("CENTER")
+            clear:SetText("X")
+        end
+        marker:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
+        SecureHandlerWrapScript(marker, "OnClick", menu, allowAndClose, closeMenu)
+    end
+
+    local unitMenu = CreateFrame("Button", nil, menu, "UIPanelButtonTemplate,SecureHandlerBaseTemplate")
+    unitMenu:SetSize(112, 21)
+    unitMenu:SetPoint("BOTTOM", 0, 6)
+    unitMenu:SetText("Unit Menu")
+    unitMenu:SetScript("OnClick", function() OpenTargetMenu(target, "target") end)
+    SecureHandlerWrapScript(unitMenu, "OnClick", menu, allowAndClose, closeMenu)
+
+    SecureHandlerWrapScript(target, "OnClick", menu, [[
+        if button == "RightButton" and not down then
+            if control:IsShown() then control:Hide() else control:Show() end
+        elseif button == "LeftButton" then
+            control:Hide()
+        end
+    ]])
+    SecureHandlerWrapScript(target, "OnHide", menu, closeMenu)
+end
+
 local auraSize = 24
 local auraTimerFont = CreateFont("AesirUIAuraTimerFont")
 auraTimerFont:SetFont(STANDARD_TEXT_FONT, 11, "")
@@ -622,7 +687,8 @@ loader:SetScript("OnEvent", function(self)
     AesirUIPositions = AesirUIPositions or {}
     local player = CreateUnitFrame("player", "AesirUIPlayerFrame", OpenPlayerMenu)
     CreateThreatBadge(player, "player", 65)
-    local target = CreateUnitFrame("target", "AesirUITargetFrame", TargetFrame_OpenMenu)
+    local target = CreateUnitFrame("target", "AesirUITargetFrame")
+    CreateTargetMarkerMenu(target)
     CreateTargetOfTarget(target)
     local offset = (400 + size) / 2
     EnableMovement(player, "player", "Aesir Player", -offset)

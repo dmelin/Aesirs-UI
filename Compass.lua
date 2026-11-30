@@ -93,7 +93,6 @@ local function UpdateTicks(heading)
     end
 end
 
-local occupied = {}
 local function SamplePartyMarks(offsets)
     for _, mark in ipairs(partyMarks) do
         local position = offsets and offsets[mark.unit]
@@ -132,8 +131,48 @@ local function SamplePartyMarks(offsets)
     end
 end
 
+local orderedPartyMarks = {}
+local partyBadgeGroups = { {}, {}, {}, {} }
+local function OrderPartyBadges(left, right)
+    if left.x == right.x then return left.unit < right.unit end
+    return left.x < right.x
+end
+
+local function PlacePartyBadges(marks)
+    local spacing = partyMarkerWidth + 2
+    local edge = halfSpan * pixelsPerDegree - partyMarkerWidth / 2
+    local maxStart = edge - (#marks - 1) * spacing
+    local groupCount = 0
+    for index, mark in ipairs(marks) do
+        groupCount = groupCount + 1
+        local group = partyBadgeGroups[groupCount]
+        group.first, group.last = index, index
+        group.sum = mark.x - (index - 1) * spacing
+        group.start = group.sum
+
+        -- Merge neighboring groups if their badges would overlap.
+        while groupCount > 1 do
+            local previous = partyBadgeGroups[groupCount - 1]
+            if previous.start <= group.start then break end
+            previous.last = group.last
+            previous.sum = previous.sum + group.sum
+            previous.start = previous.sum / (previous.last - previous.first + 1)
+            groupCount = groupCount - 1
+            group = previous
+        end
+    end
+    for index = 1, groupCount do
+        local group = partyBadgeGroups[index]
+        local start = math.max(-edge, math.min(maxStart, group.start))
+        for badgeIndex = group.first, group.last do
+            local x = start + (badgeIndex - 1) * spacing
+            marks[badgeIndex].badge:SetPoint("TOP", compass, "BOTTOM", x, -7)
+        end
+    end
+end
+
 local function UpdatePartyMarks(heading, blend)
-    for row = 0, 3 do occupied[row] = nil end
+    wipe(orderedPartyMarks)
     for _, mark in ipairs(partyMarks) do
         if mark.initials then
             if mark.target then mark.bearing = SmoothBearing(mark.bearing, mark.target, blend) end
@@ -142,24 +181,12 @@ local function UpdatePartyMarks(heading, blend)
             if math.abs(offset) < 176 or not mark.x then
                 mark.x = math.max(-halfSpan, math.min(halfSpan, offset)) * pixelsPerDegree
             end
+            orderedPartyMarks[#orderedPartyMarks + 1] = mark
         end
     end
 
-    -- Keep labels readable when members share a bearing or are pinned to one edge.
-    for index, mark in ipairs(partyMarks) do
-        if mark.initials then
-            local row = 0
-            for previous = 1, index - 1 do
-                local other = partyMarks[previous]
-                if other.initials and math.abs(mark.x - other.x) < partyMarkerWidth + 1 then
-                    occupied[other.row] = index
-                end
-            end
-            while occupied[row] == index do row = row + 1 end
-            mark.row = row
-            mark.badge:SetPoint("TOP", compass, "BOTTOM", mark.x, -7 - row * (partyMarkerHeight + 1))
-        end
-    end
+    table.sort(orderedPartyMarks, OrderPartyBadges)
+    PlacePartyBadges(orderedPartyMarks)
 end
 
 local questMarks, questBearings = {}, {}
