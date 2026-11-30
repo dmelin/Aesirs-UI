@@ -41,25 +41,25 @@ for bearing = 0, 345, 15 do
 end
 
 local partyMarks = {}
-local partyMarkerWidth, partyMarkerHeight = 36, 44
+local partyMarkerWidth, partyMarkerHeight = 40, 49
 for index = 1, 4 do
     local badge = compass:CreateTexture(nil, "ARTWORK")
     badge:SetSize(partyMarkerWidth, partyMarkerHeight)
     badge:SetTexture(media .. "CompassPartyBadge")
     badge:Hide()
     local label = compass:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    label:SetPoint("CENTER", badge, "CENTER", 0, -4)
-    label:SetWidth(23)
+    label:SetPoint("CENTER", badge, "CENTER", 0, -4.5)
     label:SetWordWrap(false)
     label:Hide()
     partyMarks[index] = { unit = "party" .. index, badge = badge, label = label }
 end
 
-local function Initials(name)
+local function Initials(name, surname)
     local firstCharacter = "[%z\1-\127\194-\244][\128-\191]*"
     local first, rest = name:match("^(" .. firstCharacter .. ")(.*)$")
     if not first then return end
-    local second = rest:match("[%s_-]+(" .. firstCharacter .. ")")
+    local second = surname and surname:match("^%s*(" .. firstCharacter .. ")")
+    second = second or rest:match("[%s_-]+(" .. firstCharacter .. ")")
         or rest:match("%u") or rest:match("^" .. firstCharacter) or ""
     return (first .. second):upper()
 end
@@ -97,12 +97,18 @@ local occupied = {}
 local function SamplePartyMarks(offsets)
     for _, mark in ipairs(partyMarks) do
         local position = offsets and offsets[mark.unit]
-        local name = position and UnitName(mark.unit)
-        if name ~= mark.name then
+        local name, surname
+        if position then
+            name, surname = UnitName(mark.unit)
+            if issecretvalue(name) then name = nil end
+            if issecretvalue(surname) then surname = nil end
+        end
+        if name ~= mark.name or surname ~= mark.surname then
             mark.bearing = nil
             mark.x = nil
             mark.name = name
-            mark.initials = name and Initials(name)
+            mark.surname = surname
+            mark.initials = name and Initials(name, surname)
             mark.label:SetText(mark.initials or "")
         end
         if mark.initials then
