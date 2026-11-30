@@ -57,6 +57,23 @@ local function SampleParty()
     return offsets
 end
 
+local function CreateDistanceMarker(frame)
+    local marker = CreateFrame("Frame", nil, frame)
+    marker:SetSize(70, 28)
+    marker:SetPoint("LEFT", frame, "RIGHT", 6, 0)
+    marker:EnableMouse(false)
+
+    local plaque = marker:CreateTexture(nil, "BACKGROUND")
+    plaque:SetAllPoints()
+    plaque:SetTexture("Interface\\AddOns\\AesirUI\\Media\\PartyDistancePlaque")
+
+    local text = marker:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    text:SetPoint("CENTER")
+    text:SetTextColor(1, 0.93, 0.78)
+    marker.text = text
+    return marker
+end
+
 local function UpdateLabels()
     local offsets = SampleParty()
     A.PartyOffsets = offsets
@@ -69,12 +86,11 @@ local function UpdateLabels()
         if offset and frame:IsVisible() then
             local label = labels[frame]
             if not label then
-                label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-                label:SetPoint("LEFT", frame, "RIGHT", 6, 0)
+                label = CreateDistanceMarker(frame)
                 labels[frame] = label
             end
             local north, east = offset.north, offset.east
-            label:SetFormattedText("~%d m", math.floor(math.sqrt(north * north + east * east) + 0.5))
+            label.text:SetFormattedText("%d m", math.floor(math.sqrt(north * north + east * east) + 0.5))
             label:Show()
         end
     end

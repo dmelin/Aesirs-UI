@@ -42,47 +42,92 @@ auraTimerFont:SetTextColor(1, 1, 1)
 auraTimerFont:SetShadowColor(0, 0, 0, 1)
 auraTimerFont:SetShadowOffset(1, -1)
 
+local minute = 60
+local wholeUnits = Enum.NumericRuleFormatRounding.Down
+local auraTimerFormatter = C_StringUtil.CreateNumericRuleFormatter()
+auraTimerFormatter:SetBreakpoints({
+    { threshold = minute, format = "%d", components = { { div = minute, step = 1, rounding = wholeUnits } } },
+    { threshold = 0, format = "%d", step = 1, rounding = wholeUnits },
+})
+
+local expirationPulseSeconds = 10
+local auraTimerColors = C_CurveUtil.CreateColorCurve()
+auraTimerColors:SetType(Enum.LuaCurveType.Linear)
+for step = 0, expirationPulseSeconds * 2 do
+    local alpha = step % 2 == 0 and 1 or 0.45
+    auraTimerColors:AddPoint(step / 2, CreateColor(1, 0.83, 0.12, alpha))
+end
+auraTimerColors:AddPoint(minute - 0.001, CreateColor(1, 0.83, 0.12, 1))
+auraTimerColors:AddPoint(minute, CreateColor(1, 1, 1, 1))
+
+local auraTimerBinding = C_DurationUtil.CreateDurationTextBinding()
+auraTimerBinding:SetUpdateInterval(0.12)
+local auraTimerOptions = {
+    binding = auraTimerBinding,
+    textFormatter = auraTimerFormatter,
+    textColor = {
+        curve = auraTimerColors,
+        property = Enum.DurationTextBindingProperty.RemainingDuration,
+    },
+}
+
+local auraRimSize = auraSize * 128 / 88
+
 local function CreateAuraTexture(frame)
     frame:SetSize(auraSize, auraSize)
 
     local icon = frame:CreateTexture(nil, "ARTWORK")
-    icon:SetAllPoints(frame)
+    icon:SetSize(auraSize, auraSize)
+    icon:SetPoint("CENTER")
 
     -- The shared portrait artwork has padding around its circular rim.
-    local rimSize = auraSize * 128 / 88
     local mask = frame:CreateMaskTexture()
-    mask:SetSize(rimSize, rimSize)
+    mask:SetSize(auraRimSize, auraRimSize)
     mask:SetPoint("CENTER")
     mask:SetTexture(media .. "PortraitMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
     icon:AddMaskTexture(mask)
 
     local border = frame:CreateTexture(nil, "OVERLAY")
-    border:SetSize(rimSize, rimSize)
+    border:SetSize(auraRimSize, auraRimSize)
     border:SetPoint("CENTER")
     border:SetTexture(media .. "PortraitBorder")
 
-    return icon
+    frame:SetIcon(icon)
 end
 
 local function CreateNativeAuras(frame, unit, filter, direction)
+    local isBuff = filter == "HELPFUL"
     local container = CreateFrame("AuraContainer", nil, frame, "CustomAuraContainerTemplate")
     local anchor = direction < 0 and "TOPRIGHT" or "TOPLEFT"
     local growth = AnchorUtil.FlowDirection
     container:SetPoint(direction < 0 and "RIGHT" or "LEFT", frame, "CENTER", direction * 58, 0)
-    container:SetFlowLayoutAxis(AnchorUtil.FlowLayoutAxis.Vertical)
+    local axis = AnchorUtil.FlowLayoutAxis
+    container:SetFlowLayoutAxis(isBuff and axis.Horizontal or axis.Vertical)
     container:SetFlowLayoutAnchorPoint(anchor)
     container:SetFlowLayoutGrowthDirection(direction < 0 and growth.Left or growth.Right, growth.Down)
-    container:SetFlowLayoutMaximumLineSize(7 * (auraSize + 5))
+    local buffCellWidth, buffSpacing, buffsPerRow = 30, 4, 5
+    local buffRowWidth = buffsPerRow * (buffCellWidth + buffSpacing)
+    container:SetFlowLayoutMaximumLineSize(isBuff and buffRowWidth or 7 * (auraSize + 5))
     container:AddAuraGroup(filter, filter, {
         maxFrameCount = 40,
-        layout = { elementSpacing = 5, lineSpacing = 34 },
+        sortMethod = AuraContainerSortMethod.ExpirationOnly,
+        layout = isBuff and {
+            elementWidth = buffCellWidth,
+            elementHeight = 35,
+            elementSpacing = buffSpacing,
+            lineSpacing = 3,
+        } or { elementSpacing = 5, lineSpacing = 34 },
         initializeFrame = function(button)
-            button:SetIcon(CreateAuraTexture(button))
+            CreateAuraTexture(button)
             local timer = button:CreateFontString(nil, "OVERLAY", "AesirUIAuraTimerFont")
-            timer:SetPoint("CENTER", button, "CENTER", 29 * direction, 0)
-            button:SetDurationText(timer)
+            if isBuff then
+                timer:SetPoint("TOP", button, "BOTTOM", 0, -1)
+            else
+                timer:SetPoint("CENTER", button, "CENTER", 29 * direction, 0)
+            end
+            button:SetDurationText(timer, auraTimerOptions)
             button:SetMouseMotionEnabled(true)
-            if unit == "player" and filter == "HELPFUL" then
+            if unit == "player" and isBuff then
                 button:SetCancelAuraButtons("RightButtonUp")
             end
         end,
@@ -396,20 +441,31 @@ local function CreateTargetOfTarget(target)
     frame:SetAttribute("type1", "target")
     frame:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
 
+    local bannerTail = 14
+    local banner = frame:CreateTexture(nil, "BACKGROUND")
+    banner:SetPoint("TOPLEFT")
+    banner:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, -bannerTail)
+    local faction = UnitFactionGroup("player")
+    banner:SetTexture(media .. (faction == "Horde" and "HordeTargetBanner" or "AllianceTargetBanner"))
+
+    local medallionSize = width * 1.06
     local portrait = frame:CreateTexture(nil, "ARTWORK")
-    portrait:SetAllPoints()
+    portrait:SetSize(medallionSize * 86 / 128, medallionSize * 86 / 128)
+    portrait:SetPoint("CENTER", frame, "CENTER", 0, -5)
     local mask = frame:CreateMaskTexture()
-    mask:SetAllPoints(frame)
-    mask:SetTexture(media .. "TargetOfTargetMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetSize(medallionSize, medallionSize)
+    mask:SetPoint("CENTER", portrait)
+    mask:SetTexture(media .. "PortraitMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
     portrait:AddMaskTexture(mask)
 
-    local background = frame:CreateTexture(nil, "BACKGROUND")
-    background:SetAllPoints(frame)
-    background:SetTexture(media .. "TargetOfTargetBackground")
+    local background = frame:CreateTexture(nil, "BORDER")
+    background:SetAllPoints(mask)
+    background:SetTexture(media .. "PortraitMask")
+    background:SetVertexColor(0.08, 0.05, 0.04)
 
     local rim = frame:CreateTexture(nil, "OVERLAY")
-    rim:SetAllPoints()
-    rim:SetTexture(media .. "TargetOfTargetBorder")
+    rim:SetAllPoints(mask)
+    rim:SetTexture(media .. "PortraitBorder")
 
     local function UpdatePortrait()
         if UnitExists(unit) then
@@ -426,7 +482,7 @@ local function CreateTargetOfTarget(target)
     frame:SetScript("OnEvent", UpdatePortrait)
     RegisterStateDriver(frame, "visibility", "[@targettarget,exists] show; hide")
     EnableUnitTooltip(frame, unit)
-    CreateThreatBadge(frame, unit, -(width / 2 + 11), 36)
+    CreateThreatBadge(frame, unit, -(width / 2 + bannerTail + 11), 36)
     UpdatePortrait()
 end
 

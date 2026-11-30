@@ -2,12 +2,22 @@ local _, A = ...
 local directions = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }
 local halfSpan = 90
 local pixelsPerDegree = 1.8
-local red, green, blue = 0.64, 0.94, 0.74
+local red, green, blue = 1, 0.87, 0.61
+local media = "Interface\\AddOns\\AesirUI\\Media\\"
 
 local compass = CreateFrame("Frame", nil, UIParent)
 compass:SetSize(2 * halfSpan * pixelsPerDegree, 34)
 compass:SetPoint("TOP", UIParent, "TOP", 0, -24)
 compass:SetAlpha(0)
+
+local wheel = compass:CreateTexture(nil, "BACKGROUND")
+wheel:SetTexture(media .. "CompassWheel", "REPEAT", "CLAMP")
+wheel:SetAllPoints(compass)
+
+local bezel = compass:CreateTexture(nil, "ARTWORK", nil, 1)
+bezel:SetTexture(media .. "CompassBezel")
+bezel:SetPoint("TOPLEFT", compass, "TOPLEFT", -24, 2)
+bezel:SetPoint("BOTTOMRIGHT", compass, "BOTTOMRIGHT", 24, -7)
 
 local function Line(width, height, alpha)
     local texture = compass:CreateTexture(nil, "ARTWORK")
@@ -15,12 +25,6 @@ local function Line(width, height, alpha)
     texture:SetColorTexture(red, green, blue, alpha)
     return texture
 end
-
-local baseline = Line(compass:GetWidth(), 1, 0.28)
-baseline:SetPoint("BOTTOM", compass, "BOTTOM", 0, 3)
-local pointer = Line(2, 11, 1)
-pointer:SetDrawLayer("OVERLAY")
-pointer:SetPoint("TOP", compass, "BOTTOM", 0, 5)
 
 local marks = {}
 for bearing = 0, 345, 15 do
@@ -37,11 +41,18 @@ for bearing = 0, 345, 15 do
 end
 
 local partyMarks = {}
+local partyMarkerWidth, partyMarkerHeight = 36, 44
 for index = 1, 4 do
-    local tick = Line(2, 5, 1)
+    local badge = compass:CreateTexture(nil, "ARTWORK")
+    badge:SetSize(partyMarkerWidth, partyMarkerHeight)
+    badge:SetTexture(media .. "CompassPartyBadge")
+    badge:Hide()
     local label = compass:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    label:SetPoint("TOP", tick, "BOTTOM", 0, -2)
-    partyMarks[index] = { unit = "party" .. index, tick = tick, label = label }
+    label:SetPoint("CENTER", badge, "CENTER", 0, -4)
+    label:SetWidth(23)
+    label:SetWordWrap(false)
+    label:Hide()
+    partyMarks[index] = { unit = "party" .. index, badge = badge, label = label }
 end
 
 local function Initials(name)
@@ -65,6 +76,9 @@ local function SmoothBearing(current, target, blend)
 end
 
 local function UpdateTicks(heading)
+    -- One full turn spans one repeat of the engraved drum.
+    local left = (heading - halfSpan) / 360
+    wheel:SetTexCoord(left, left + 2 * halfSpan / 360, 0, 1)
     for _, mark in ipairs(marks) do
         local offset = RelativeBearing(mark.bearing, heading)
         local opacity = math.min(1, (halfSpan - math.abs(offset)) / 20)
@@ -97,7 +111,6 @@ local function SamplePartyMarks(offsets)
             if color ~= mark.color or not mark.hasColor then
                 local r, g, b = 1, 0.82, 0.43
                 if color then r, g, b = color.r, color.g, color.b end
-                mark.tick:SetColorTexture(r, g, b, 1)
                 mark.label:SetTextColor(r, g, b)
                 mark.color, mark.hasColor = color, true
             end
@@ -108,7 +121,7 @@ local function SamplePartyMarks(offsets)
             mark.target = nil
             mark.bearing = nil
         end
-        mark.tick:SetShown(mark.initials ~= nil)
+        mark.badge:SetShown(mark.initials ~= nil)
         mark.label:SetShown(mark.initials ~= nil)
     end
 end
@@ -132,13 +145,13 @@ local function UpdatePartyMarks(heading, blend)
             local row = 0
             for previous = 1, index - 1 do
                 local other = partyMarks[previous]
-                if other.initials and math.abs(mark.x - other.x) < 23 then
+                if other.initials and math.abs(mark.x - other.x) < partyMarkerWidth + 1 then
                     occupied[other.row] = index
                 end
             end
             while occupied[row] == index do row = row + 1 end
             mark.row = row
-            mark.tick:SetPoint("TOP", compass, "BOTTOM", mark.x, -9 - row * 20)
+            mark.badge:SetPoint("TOP", compass, "BOTTOM", mark.x, -7 - row * (partyMarkerHeight + 1))
         end
     end
 end
@@ -242,32 +255,39 @@ local function SampleQuestBearings()
     end
 end
 
+local questPinWidth, questPinSpacing = 13, 14
+local questPinEdge = halfSpan * pixelsPerDegree - questPinWidth / 2
+local maxQuestPins = math.floor(2 * questPinEdge / questPinSpacing) + 1
+local questPinPositions = {}
+
 local function UpdateQuestMarks(heading)
-    for index, bearing in ipairs(questBearings) do
+    wipe(questPinPositions)
+    local count = math.min(#questBearings, maxQuestPins)
+    for index = 1, count do
+        local offset = RelativeBearing(questBearings[index], heading) * pixelsPerDegree
+        questPinPositions[index] = math.max(-questPinEdge, math.min(questPinEdge, offset))
+    end
+    table.sort(questPinPositions)
+
+    -- Reserve room for the remaining pins before placing each one.
+    local nextX = -questPinEdge
+    for index, desiredX in ipairs(questPinPositions) do
+        local rightLimit = questPinEdge - (count - index) * questPinSpacing
+        local x = math.max(nextX, math.min(desiredX, rightLimit))
+        nextX = x + questPinSpacing
         local mark = questMarks[index]
         if not mark then
             mark = CreateFrame("Frame", nil, compass)
-            mark:SetSize(11, 6)
-            for row = 0, 5 do
-                local pixelRow = mark:CreateTexture(nil, "OVERLAY")
-                pixelRow:SetSize(2 * row + 1, 1)
-                pixelRow:SetColorTexture(0.34, 1, 0.32)
-                pixelRow:SetPoint("TOP", mark, "TOP", 0, -row)
-            end
+            mark:SetSize(questPinWidth, 15)
+            local pin = mark:CreateTexture(nil, "OVERLAY")
+            pin:SetAllPoints()
+            pin:SetTexture(media .. "CompassQuestPin")
             questMarks[index] = mark
         end
-        local offset = RelativeBearing(bearing, heading)
-        local x = math.max(-halfSpan, math.min(halfSpan, offset)) * pixelsPerDegree
-        local y = 2
-        for previous = 1, index - 1 do
-            local other = questMarks[previous]
-            if math.abs(x - other.x) < 12 then y = math.max(y, other.y + 8) end
-        end
-        mark.x, mark.y = x, y
-        mark:SetPoint("BOTTOM", compass, "TOP", x, y)
+        mark:SetPoint("TOP", compass, "TOP", x, 7)
         mark:Show()
     end
-    for index = #questBearings + 1, #questMarks do questMarks[index]:Hide() end
+    for index = count + 1, #questMarks do questMarks[index]:Hide() end
 end
 
 local heading, lastOffsets
@@ -287,7 +307,7 @@ compass:SetScript("OnUpdate", function(_, elapsed)
     local previousHeading = heading
     heading = SmoothBearing(heading, -math.deg(facing) % 360, blend)
     local turned = heading ~= previousHeading
-    if not previousHeading then compass:SetAlpha(0.78) end
+    if not previousHeading then compass:SetAlpha(1) end
     if turned then UpdateTicks(heading) end
     if offsets ~= lastOffsets then
         SamplePartyMarks(offsets)
