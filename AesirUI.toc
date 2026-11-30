@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: Aesir UI
+## Notes: Circular player and target portraits with health and resource arcs.
+## Author: Aesir
+## Version: 0.1.39
+## Dependencies: Blizzard_AuraContainer
+## SavedVariablesPerCharacter: AesirUIPositions
+## AllowLoadGameType: camelot
+
+Player.lua
+PartyDistance.lua
+Compass.lua
